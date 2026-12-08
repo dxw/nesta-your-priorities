@@ -195,11 +195,6 @@ const validateImage = async (
       });
     }
 
-    const defaultStatus =
-      group.configuration?.allPostsBlockedByDefault === true
-        ? "blocked"
-        : "published";
-
     let created = 0;
     let skipped = 0;
     let imagesAttached = 0;
