@@ -173,7 +173,7 @@ async function preparePosts(workPackage, callback) {
             endorsementsDown: post.counter_endorsements_down,
             status: post.status,
             User: post.User,
-            counterPoints: post.counter_points,
+            counterPoints: post.Points ? post.Points.length : 0,
             pointsUp: getPointsUp(post),
             Points: post.Points,
             translatedPoints: targetLanguage ? await getTranslatedPoints(post.Points, targetLanguage) : null,
@@ -565,9 +565,15 @@ const getGroupPosts = (group, hostName, callback) => {
         required: false
       },
       {
-        model: models.Point,
+        // Uses the unscoped model rather than default published only to include all approved and in moderation points.
+        // Blocked and deleted comments stay out.
+        model: models.Point.unscoped(),
         attributes: ['id','content','value','language','created_at','public_data','counter_quality_up','counter_quality_down','status'],
         required: false,
+        where: {
+          deleted: false,
+          status: { [models.Sequelize.Op.in]: ['published', 'in_moderation_queue'] }
+        },
         include: [
           {
             model: models.User,

@@ -301,9 +301,15 @@ const getGroupPosts = (group, hostName, callback) => {
         required: false
       },
       {
-        model: models.Point,
+        // Uses the unscoped model rather than default published only to include all approved and in moderation points.
+        // Blocked and deleted comments stay out.
+        model: models.Point.unscoped(),
         attributes: ['id','content','value','language','public_data'],
         required: false,
+        where: {
+          deleted: false,
+          status: { [models.Sequelize.Op.in]: ['published', 'in_moderation_queue'] }
+        },
         include: [
           {
             model: models.Audio,
@@ -388,7 +394,7 @@ var getExportFileDataForGroup = function(group, hostName, callback) {
             '","'+clean(post.name)+'",'+getDescriptionColumns(group, post)+','+
             '"'+getPostUrl(post)+'",'+'"'+getCategory(post)+'",'+
             getLocation(post)+','+post.counter_endorsements_up+','+post.counter_endorsements_down+
-            ','+post.counter_points+','+getPointsUp(post)+','+getPointsDown(post)+','+
+            ','+(post.Points ? post.Points.length : 0)+','+getPointsUp(post)+','+getPointsDown(post)+','+
             getImages(post)+','+
             getContactData(post)+','+
             getAttachmentData(post)+','+

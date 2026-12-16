@@ -545,7 +545,7 @@ async function exportGroupToDocx(group, hostName, targetLanguage, callback) {
             location: getLocation(post),
             endorsementsUp: post.counter_endorsements_up,
             endorsementsDown: post.counter_endorsements_down,
-            counterPoints: post.counter_points,
+            counterPoints: post.Points ? post.Points.length : 0,
             pointsUp: getPointsUp(post),
             Points: post.Points,
             translatedPoints: targetLanguage ? await getTranslatedPoints(post.Points, targetLanguage) : null,
