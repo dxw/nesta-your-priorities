@@ -1077,7 +1077,10 @@ auth.role("post.statusChange", function (post, req, done) {
   }
 });
 
-auth.role("post.viewUser", function (post, req, done) {
+// When configuration.onlyAdminsCanViewIdeas is enabled for a group, only the group owner 
+// and GroupAdmins may view its posts. 
+// Checked before the public access and post author checks so neither can bypass it.
+auth.hasPostViewAccess = function (post, req, done) {
   //TODO: Profile this function for that second level Community include
   models.Post.findOne({
     where: { id: post.id },
@@ -1100,23 +1103,26 @@ auth.role("post.viewUser", function (post, req, done) {
     .then(function (post) {
       if (post) {
         var group = post.Group;
-        if (group.access === models.Group.ACCESS_PUBLIC) {
-          done(null, true);
-        } else if (req.user && post.user_id === req.user.id) {
-          done(null, true);
-        } else if (
-            group.configuration &&
-            group.configuration.onlyAdminsCanViewIdeas
-        ) {
+        if (group.configuration && group.configuration.onlyAdminsCanViewIdeas) {
           if (req.user && group.user_id === req.user.id) {
             done(null, true);
           } else if (auth.isAuthenticated(req)) {
-            group.hasGroupAdmins(req.user).then(function (result) {
-              done(null, !!result);
-            });
+            group
+              .hasGroupAdmins(req.user)
+              .then(function (result) {
+                done(null, !!result);
+              })
+              .catch(function (error) {
+                log.error("Error in authentication", { error });
+                done(null, false);
+              });
           } else {
             done(null, false);
           }
+        } else if (group.access === models.Group.ACCESS_PUBLIC) {
+          done(null, true);
+        } else if (req.user && post.user_id === req.user.id) {
+          done(null, true);
         } else {
           auth.isGroupMemberOrOpenToCommunityMember(group, req, done);
         }
@@ -1128,7 +1134,9 @@ auth.role("post.viewUser", function (post, req, done) {
       log.error("Error in authentication", { error });
       done(null, false);
     });
-});
+};
+
+auth.role("post.viewUser", auth.hasPostViewAccess);
 
 auth.role("post.vote", function (post, req, done) {
   log.info("In post.vote");

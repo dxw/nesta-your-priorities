@@ -9,7 +9,7 @@ const Module = require("node:module");
 
 const authorizationPath = path.resolve(__dirname, "../authorization.cjs");
 
-const loadAuthorization = ({ domain, community } = {}) => {
+const loadAuthorization = ({ domain, community, post } = {}) => {
   const source = fs.readFileSync(authorizationPath, "utf8");
   const module = { exports: {} };
   const baseRequire = Module.createRequire(authorizationPath);
@@ -28,6 +28,12 @@ const loadAuthorization = ({ domain, community } = {}) => {
               return community;
             },
           },
+          Post: {
+            async findOne() {
+              return post;
+            },
+          },
+          Group: { ACCESS_PUBLIC: 0 },
         };
       case "./utils/logger.cjs":
         return {
@@ -222,4 +228,72 @@ test("hasCommunityAdmin: denies (rather than throws) when the lookup fails", asy
   const isAdmin = await callHasAdmin(auth.hasCommunityAdmin, 1, authenticatedReq(42));
 
   assert.equal(isAdmin, false);
+});
+
+// auth.hasPostViewAccess
+
+const postWithGroup = (groupOverrides = {}, postOverrides = {}) => ({
+  id: 5,
+  user_id: 7,
+  Group: {
+    id: 1,
+    access: 1,
+    user_id: 99,
+    configuration: { onlyAdminsCanViewIdeas: true },
+    async hasGroupAdmins() {
+      return false;
+    },
+    ...groupOverrides,
+  },
+  ...postOverrides,
+});
+
+const callViewPost = (auth, req) =>
+  new Promise((resolve) => {
+    auth.hasPostViewAccess({ id: 5 }, req, (error, allowed) => resolve(allowed));
+  });
+
+test("hasPostViewAccess: onlyAdminsCanViewIdeas denies a non-admin even when the group is public", async () => {
+  const auth = loadAuthorization({
+    post: postWithGroup({ access: 0 }),
+  });
+
+  assert.equal(await callViewPost(auth, authenticatedReq(3)), false);
+  assert.equal(await callViewPost(auth, anonymousReq()), false);
+});
+
+test("hasPostViewAccess: onlyAdminsCanViewIdeas denies the post's own author", async () => {
+  const auth = loadAuthorization({ post: postWithGroup() });
+
+  assert.equal(await callViewPost(auth, authenticatedReq(7)), false);
+});
+
+test("hasPostViewAccess: onlyAdminsCanViewIdeas allows the group owner and group admins", async () => {
+  const owner = loadAuthorization({ post: postWithGroup() });
+  assert.equal(await callViewPost(owner, authenticatedReq(99)), true);
+
+  const admin = loadAuthorization({
+    post: postWithGroup({
+      async hasGroupAdmins() {
+        return true;
+      },
+    }),
+  });
+  assert.equal(await callViewPost(admin, authenticatedReq(3)), true);
+});
+
+test("hasPostViewAccess: without the flag a public group stays viewable by anyone", async () => {
+  const auth = loadAuthorization({
+    post: postWithGroup({ access: 0, configuration: {} }),
+  });
+
+  assert.equal(await callViewPost(auth, anonymousReq()), true);
+});
+
+test("hasPostViewAccess: without the flag the post's author can still view it", async () => {
+  const auth = loadAuthorization({
+    post: postWithGroup({ configuration: {} }),
+  });
+
+  assert.equal(await callViewPost(auth, authenticatedReq(7)), true);
 });
