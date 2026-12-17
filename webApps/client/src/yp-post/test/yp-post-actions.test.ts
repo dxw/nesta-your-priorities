@@ -140,6 +140,36 @@ describe('YpPostActions', () => {
       expect(requests).to.deep.equal([]);
     });
 
+    it('greys out every vote button while a vote is sent, so quick clicks stay within the limit of allowed votes', async () => {
+      fetchMock.post('/api/users/createActivityFromApp', {});
+      const otherPost = { ...element.post, id: 2 };
+      const otherElement: YpPostActions = await fixture(html`
+        <yp-post-actions .post="${otherPost}"></yp-post-actions>
+      `);
+      const button = (actions: YpPostActions, id: string) =>
+        actions.shadowRoot!
+          .querySelector(`#${id} md-filled-icon-button`)!
+          .shadowRoot!.querySelector('button')!;
+
+      window.serverApi.endorsePost = async (_postId, method, body) => {
+        requests.push({ value: body.value as number, method });
+        await aTimeout(100);
+        return { endorsement: endorsement(element.post.id) };
+      };
+
+      button(element, 'actionUp').click();
+      await aTimeout(20);
+      expect(button(otherElement, 'actionUp').disabled).to.equal(true);
+      expect(button(otherElement, 'actionDown').disabled).to.equal(true);
+      button(otherElement, 'actionUp').click();
+
+      await aTimeout(200);
+      expect(requests).to.deep.equal([{ value: 1, method: 'POST' }]);
+      expect(button(element, 'actionUp').disabled).to.equal(false);
+      expect(button(otherElement, 'actionUp').disabled).to.equal(true);
+      expect(button(otherElement, 'actionDown').disabled).to.equal(false);
+    });
+
     it('does not impose a quota when the limit is unset', async () => {
       element.post.Group.configuration.maxNumberOfGroupVotes = undefined;
       window.appUser.user!.Endorsements = [endorsement(2)];

@@ -102,6 +102,7 @@ export class YpAppUser extends YpCodeBase {
   private loginCheckPromise: Promise<YpUserData | void> | undefined;
   private loginCheckToken = 0;
   hasCompletedInitialLoginCheck = false;
+  isSendingVote = false;
 
   constructor(serverApi: YpServerApi, skipRegularInit = false) {
     super();
@@ -668,6 +669,11 @@ export class YpAppUser extends YpCodeBase {
       this.fireGlobal("yp-got-promoter-rights", false);
     }
   }
+  setSendingVote(isSendingVote: boolean) {
+    this.isSendingVote = isSendingVote;
+    this.fireGlobal("yp-sending-vote-changed");
+  }
+
   updateEndorsementForPost(
     postId: number,
     newEndorsement: YpEndorsement,
