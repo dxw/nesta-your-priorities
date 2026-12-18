@@ -170,6 +170,94 @@ describe('YpPostActions', () => {
       expect(button(otherElement, 'actionDown').disabled).to.equal(false);
     });
 
+    it('greys out vote buttons while another tab sends a vote', async () => {
+      const otherTab: HTMLIFrameElement = await fixture(html`<iframe></iframe>`);
+      const otherTabStorage = otherTab.contentWindow!.localStorage;
+      const button = element.shadowRoot!.querySelector('#actionUp md-filled-icon-button') as HTMLElement & { disabled: boolean };
+
+      try {
+        otherTabStorage.setItem('yp-sending-vote', 'true');
+        await aTimeout(100);
+        expect(button.disabled).to.equal(true);
+        otherTabStorage.setItem('yp-sending-vote', 'false');
+        await aTimeout(100);
+        expect(button.disabled).to.equal(false);
+      } finally {
+        localStorage.removeItem('yp-sending-vote');
+      }
+    });
+
+    describe('when another tab finishes a vote', () => {
+      let otherTabStorage: Storage;
+      let originalIsLoggedIn: typeof window.serverApi.isloggedin;
+      let originalAnonymousGroup: typeof window.appGlobals.currentAnonymousGroup;
+      let originalAnonymousUser: typeof window.appGlobals.currentAnonymousUser;
+      const button = (id: string) =>
+        element.shadowRoot!.querySelector(`#${id} md-filled-icon-button`) as HTMLElement & { disabled: boolean };
+
+      before(() => {
+        fetchMock.get('/api/domains/1/my_domains', [], YpTestHelpers.fetchMockConfig);
+      });
+
+      beforeEach(async () => {
+        const otherTab: HTMLIFrameElement = await fixture(html`<iframe></iframe>`);
+        otherTabStorage = otherTab.contentWindow!.localStorage;
+        originalIsLoggedIn = window.serverApi.isloggedin;
+        originalAnonymousGroup = window.appGlobals.currentAnonymousGroup;
+        originalAnonymousUser = window.appGlobals.currentAnonymousUser;
+      });
+
+      afterEach(() => {
+        window.serverApi.isloggedin = originalIsLoggedIn;
+        window.appGlobals.currentAnonymousGroup = originalAnonymousGroup;
+        window.appGlobals.currentAnonymousUser = originalAnonymousUser;
+        localStorage.removeItem('yp-sending-vote');
+        window.appUser.isSendingVote = false;
+      });
+
+      it('picks up the anonymous visitor and their vote before bringing the buttons back', async () => {
+        window.appUser.user = null;
+        window.appGlobals.currentAnonymousGroup = element.post.Group;
+        // A slow reply from the site, so the test can check the buttons while it loads
+        window.serverApi.isloggedin = async () => {
+          await aTimeout(100);
+          return {
+            ...YpTestHelpers.getUser(),
+            id: 99,
+            profile_data: { isAnonymousUser: true },
+            Endorsements: [endorsement(2)],
+          } as YpUserData;
+        };
+
+        otherTabStorage.setItem('yp-sending-vote', 'true');
+        await aTimeout(20);
+        otherTabStorage.setItem('yp-sending-vote', 'false');
+        await aTimeout(50);
+        expect(button('actionDown').disabled).to.equal(true);
+
+        await aTimeout(100);
+        expect(window.appUser.user!.id).to.equal(99);
+        expect(button('actionDown').disabled).to.equal(false);
+        expect(button('actionUp').disabled).to.equal(true);
+      });
+
+      it('keeps the buttons grey if the other tab starts another vote while this one loads', async () => {
+        window.serverApi.isloggedin = async () => {
+          await aTimeout(100);
+          return { ...YpTestHelpers.getUser(), Endorsements: [] } as YpUserData;
+        };
+
+        otherTabStorage.setItem('yp-sending-vote', 'true');
+        await aTimeout(20);
+        otherTabStorage.setItem('yp-sending-vote', 'false');
+        await aTimeout(20);
+        otherTabStorage.setItem('yp-sending-vote', 'true');
+        await aTimeout(150);
+        expect(button('actionDown').disabled).to.equal(true);
+        expect(button('actionUp').disabled).to.equal(true);
+      });
+    });
+
     it('does not impose a quota when the limit is unset', async () => {
       element.post.Group.configuration.maxNumberOfGroupVotes = undefined;
       window.appUser.user!.Endorsements = [endorsement(2)];

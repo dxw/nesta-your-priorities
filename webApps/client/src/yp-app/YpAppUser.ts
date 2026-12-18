@@ -107,6 +107,21 @@ export class YpAppUser extends YpCodeBase {
   constructor(serverApi: YpServerApi, skipRegularInit = false) {
     super();
     this.serverApi = serverApi;
+    // Runs when another tab starts or finishes sending a vote, so people can't go over the vote limit by using several tabs.
+    window.addEventListener("storage", async (event) => {
+      if (event.key === "yp-sending-vote") {
+        if (event.newValue === "true") {
+          this.isSendingVote = true;
+        } else {
+          // Gives this tab the same sign-in and votes as the other tab
+          await this.checkLogin(true);
+          // Another vote may have started while waiting, so check again.
+          this.isSendingVote =
+            localStorage.getItem("yp-sending-vote") === "true";
+        }
+        this.fireGlobal("yp-sending-vote-changed");
+      }
+    });
     if (!skipRegularInit) {
       if (!window.location.pathname.startsWith("/survey/")) {
         this.checkLogin();
@@ -672,6 +687,7 @@ export class YpAppUser extends YpCodeBase {
   setSendingVote(isSendingVote: boolean) {
     this.isSendingVote = isSendingVote;
     this.fireGlobal("yp-sending-vote-changed");
+    localStorage.setItem("yp-sending-vote", String(isSendingVote));
   }
 
   updateEndorsementForPost(
@@ -926,13 +942,18 @@ export class YpAppUser extends YpCodeBase {
       user.profile_data &&
       user.profile_data.isAnonymousUser
     ) {
-      setTimeout(() => {
-        if (window.appGlobals.currentAnonymousGroup) {
-          this.setLoggedInUser(user);
-        } else {
-          window.appGlobals.setAnonymousUser(user);
-        }
-      }, 500);
+      // Signs in straight away when it can, so a quick vote doesn't make a second anonymous visitor
+      if (window.appGlobals.currentAnonymousGroup) {
+        this.setLoggedInUser(user);
+      } else {
+        setTimeout(() => {
+          if (window.appGlobals.currentAnonymousGroup) {
+            this.setLoggedInUser(user);
+          } else {
+            window.appGlobals.setAnonymousUser(user);
+          }
+        }, 500);
+      }
     } else if (user && user.name) {
       this.setLoggedInUser(user);
     }
