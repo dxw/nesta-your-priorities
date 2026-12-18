@@ -3,6 +3,7 @@ import { html, fixture, expect, aTimeout } from '@open-wc/testing';
 import { YpPostActions } from '../yp-post-actions.js';
 import '../yp-post-actions.js';
 import { YpTestHelpers } from '../../common/test/setup-app.js';
+import { YpAppUser } from '../../yp-app/YpAppUser.js';
 
 
 describe('YpPostActions', () => {
@@ -138,6 +139,188 @@ describe('YpPostActions', () => {
       };
       await element.generateEndorsement(1);
       expect(requests).to.deep.equal([]);
+    });
+
+    it('greys out every vote button while a vote is sent, so quick clicks stay within the limit of allowed votes', async () => {
+      fetchMock.post('/api/users/createActivityFromApp', {});
+      const otherPost = { ...element.post, id: 2 };
+      const otherElement: YpPostActions = await fixture(html`
+        <yp-post-actions .post="${otherPost}"></yp-post-actions>
+      `);
+      const button = (actions: YpPostActions, id: string) =>
+        actions.shadowRoot!
+          .querySelector(`#${id} md-filled-icon-button`)!
+          .shadowRoot!.querySelector('button')!;
+
+      window.serverApi.endorsePost = async (_postId, method, body) => {
+        requests.push({ value: body.value as number, method });
+        await aTimeout(100);
+        return { endorsement: endorsement(element.post.id) };
+      };
+
+      button(element, 'actionUp').click();
+      await aTimeout(20);
+      expect(button(otherElement, 'actionUp').disabled).to.equal(true);
+      expect(button(otherElement, 'actionDown').disabled).to.equal(true);
+      button(otherElement, 'actionUp').click();
+
+      await aTimeout(200);
+      expect(requests).to.deep.equal([{ value: 1, method: 'POST' }]);
+      expect(button(element, 'actionUp').disabled).to.equal(false);
+      expect(button(otherElement, 'actionUp').disabled).to.equal(true);
+      expect(button(otherElement, 'actionDown').disabled).to.equal(false);
+    });
+
+    it('greys out vote buttons while another tab sends a vote', async () => {
+      const otherTab: HTMLIFrameElement = await fixture(html`<iframe></iframe>`);
+      const otherTabStorage = otherTab.contentWindow!.localStorage;
+      const button = element.shadowRoot!.querySelector('#actionUp md-filled-icon-button') as HTMLElement & { disabled: boolean };
+
+      try {
+        otherTabStorage.setItem('yp-sending-vote', 'true');
+        await aTimeout(100);
+        expect(button.disabled).to.equal(true);
+        otherTabStorage.setItem('yp-sending-vote', 'false');
+        await aTimeout(100);
+        expect(button.disabled).to.equal(false);
+      } finally {
+        localStorage.removeItem('yp-sending-vote');
+      }
+    });
+
+    it('brings the vote buttons back after 30 seconds if the other tab closes before its vote is sent', async () => {
+      const otherTab: HTMLIFrameElement = await fixture(html`<iframe></iframe>`);
+      const otherTabStorage = otherTab.contentWindow!.localStorage;
+      const button = element.shadowRoot!.querySelector('#actionUp md-filled-icon-button') as HTMLElement & { disabled: boolean };
+      const originalSetTimeout = window.setTimeout;
+      // Shortens the 30 seconds to 100 milliseconds, so the test doesn't have to wait
+      window.setTimeout = ((callback: () => void, delay?: number) =>
+        originalSetTimeout(callback, delay === 30 * 1000 ? 100 : delay)) as typeof window.setTimeout;
+
+      try {
+        otherTabStorage.setItem('yp-sending-vote', 'true');
+        await aTimeout(50);
+        expect(button.disabled).to.equal(true);
+        await aTimeout(150);
+        expect(button.disabled).to.equal(false);
+        expect(localStorage.getItem('yp-sending-vote')).to.equal('false');
+      } finally {
+        window.setTimeout = originalSetTimeout;
+        localStorage.removeItem('yp-sending-vote');
+      }
+    });
+
+    it('greys out vote buttons in a tab opened while another tab sends a vote', async () => {
+      const originalAppUser = window.appUser;
+      const originalSetTimeout = window.setTimeout;
+      window.setTimeout = ((callback: () => void, delay?: number) =>
+        originalSetTimeout(callback, delay === 30 * 1000 ? 100 : delay)) as typeof window.setTimeout;
+
+      try {
+        localStorage.setItem('yp-sending-vote', 'true');
+        window.appUser = new YpAppUser(window.serverApi, true);
+        const newTab: YpPostActions = await fixture(html`
+          <yp-post-actions .post="${YpTestHelpers.getPost()}"></yp-post-actions>
+        `);
+        const button = newTab.shadowRoot!.querySelector('#actionUp md-filled-icon-button') as HTMLElement & { disabled: boolean };
+        expect(button.disabled).to.equal(true);
+        await aTimeout(150);
+        expect(button.disabled).to.equal(false);
+      } finally {
+        window.appUser = originalAppUser;
+        window.setTimeout = originalSetTimeout;
+        localStorage.removeItem('yp-sending-vote');
+      }
+    });
+
+    describe('when another tab finishes a vote', () => {
+      let otherTabStorage: Storage;
+      let originalIsLoggedIn: typeof window.serverApi.isloggedin;
+      let originalAnonymousGroup: typeof window.appGlobals.currentAnonymousGroup;
+      let originalAnonymousUser: typeof window.appGlobals.currentAnonymousUser;
+      const button = (id: string) =>
+        element.shadowRoot!.querySelector(`#${id} md-filled-icon-button`) as HTMLElement & { disabled: boolean };
+
+      before(() => {
+        fetchMock.get('/api/domains/1/my_domains', [], YpTestHelpers.fetchMockConfig);
+      });
+
+      beforeEach(async () => {
+        const otherTab: HTMLIFrameElement = await fixture(html`<iframe></iframe>`);
+        otherTabStorage = otherTab.contentWindow!.localStorage;
+        originalIsLoggedIn = window.serverApi.isloggedin;
+        originalAnonymousGroup = window.appGlobals.currentAnonymousGroup;
+        originalAnonymousUser = window.appGlobals.currentAnonymousUser;
+      });
+
+      afterEach(() => {
+        window.serverApi.isloggedin = originalIsLoggedIn;
+        window.appGlobals.currentAnonymousGroup = originalAnonymousGroup;
+        window.appGlobals.currentAnonymousUser = originalAnonymousUser;
+        localStorage.removeItem('yp-sending-vote');
+        window.clearTimeout(window.appUser.sendingVoteTimer);
+        window.appUser.isSendingVote = false;
+      });
+
+      it('picks up the anonymous visitor and their vote before bringing the buttons back', async () => {
+        window.appUser.user = null;
+        window.appGlobals.currentAnonymousGroup = element.post.Group;
+        // A slow reply from the site, so the test can check the buttons while it loads
+        window.serverApi.isloggedin = async () => {
+          await aTimeout(100);
+          return {
+            ...YpTestHelpers.getUser(),
+            id: 99,
+            profile_data: { isAnonymousUser: true },
+            Endorsements: [endorsement(2)],
+          } as YpUserData;
+        };
+
+        otherTabStorage.setItem('yp-sending-vote', 'true');
+        await aTimeout(20);
+        otherTabStorage.setItem('yp-sending-vote', 'false');
+        await aTimeout(50);
+        expect(button('actionDown').disabled).to.equal(true);
+
+        await aTimeout(100);
+        expect(window.appUser.user!.id).to.equal(99);
+        expect(button('actionDown').disabled).to.equal(false);
+        expect(button('actionUp').disabled).to.equal(true);
+      });
+
+      it('loads the latest votes before bringing the buttons back after 30 seconds', async () => {
+        const originalSetTimeout = window.setTimeout;
+        window.setTimeout = ((callback: () => void, delay?: number) =>
+          originalSetTimeout(callback, delay === 30 * 1000 ? 100 : delay)) as typeof window.setTimeout;
+        // The other tab's vote was saved before it closed
+        window.serverApi.isloggedin = async () =>
+          ({ ...YpTestHelpers.getUser(), Endorsements: [endorsement(2)] } as YpUserData);
+
+        try {
+          otherTabStorage.setItem('yp-sending-vote', 'true');
+          await aTimeout(200);
+          expect(button('actionDown').disabled).to.equal(false);
+          expect(button('actionUp').disabled).to.equal(true);
+        } finally {
+          window.setTimeout = originalSetTimeout;
+        }
+      });
+
+      it('keeps the buttons grey if the other tab starts another vote while this one loads', async () => {
+        window.serverApi.isloggedin = async () => {
+          await aTimeout(100);
+          return { ...YpTestHelpers.getUser(), Endorsements: [] } as YpUserData;
+        };
+
+        otherTabStorage.setItem('yp-sending-vote', 'true');
+        await aTimeout(20);
+        otherTabStorage.setItem('yp-sending-vote', 'false');
+        await aTimeout(20);
+        otherTabStorage.setItem('yp-sending-vote', 'true');
+        await aTimeout(150);
+        expect(button('actionDown').disabled).to.equal(true);
+        expect(button('actionUp').disabled).to.equal(true);
+      });
     });
 
     it('does not impose a quota when the limit is unset', async () => {

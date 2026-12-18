@@ -68,11 +68,18 @@ export class YpPostActions extends YpBaseElement {
   private readonly _boundUpdateEndorsementsFromSignal =
     this._updateEndorsementsFromSignal.bind(this);
 
+  private readonly _boundSendingVoteChanged =
+    this._sendingVoteChanged.bind(this);
+
   override connectedCallback() {
     super.connectedCallback();
     this.addGlobalListener(
       "yp-got-endorsements-and-qualities",
       this._boundUpdateEndorsementsFromSignal
+    );
+    this.addGlobalListener(
+      "yp-sending-vote-changed",
+      this._boundSendingVoteChanged
     );
     this.setStaticThemeFromConfig();
   }
@@ -82,6 +89,10 @@ export class YpPostActions extends YpBaseElement {
     this.removeGlobalListener(
       "yp-got-endorsements-and-qualities",
       this._boundUpdateEndorsementsFromSignal
+    );
+    this.removeGlobalListener(
+      "yp-sending-vote-changed",
+      this._boundSendingVoteChanged
     );
   }
 
@@ -405,7 +416,7 @@ export class YpPostActions extends YpBaseElement {
               ?is-static-theme="${this.hasStaticTheme}"
               ?selected="${this.isOpposed}"
               smaller-icons="${this.smallerIcons}"
-              ?disabled="${this.allDisabled}"
+              ?disabled="${this.allDisabled || window.appUser.isSendingVote}"
               title="${this.customVoteDownHoverText}"
               aria-label="${this.customVoteDownHoverText}"
               class="action-icon down-vote-icon mainIcons ${this
@@ -448,7 +459,11 @@ export class YpPostActions extends YpBaseElement {
   }
 
   get votingStateDisabled() {
-    return this.allDisabled || (!this.isEndorsed && this.hasReachedVoteLimit);
+    return (
+      this.allDisabled ||
+      window.appUser.isSendingVote ||
+      (!this.isEndorsed && this.hasReachedVoteLimit)
+    );
   }
 
   get onlyUpVoteShowing() {
@@ -733,7 +748,20 @@ export class YpPostActions extends YpBaseElement {
 
   generateEndorsementFromLogin(value: number) {
     if (!window.appUser.endorsementPostsIndex[this.post.id]) {
-      this.generateEndorsement(value);
+      this._sendVote(value);
+    }
+  }
+
+  _sendingVoteChanged() {
+    this.requestUpdate();
+  }
+
+  async _sendVote(value: number) {
+    window.appUser.setSendingVote(true);
+    try {
+      await this.generateEndorsement(value);
+    } finally {
+      window.appUser.setSendingVote(false);
     }
   }
 
@@ -801,7 +829,7 @@ export class YpPostActions extends YpBaseElement {
 
   upVote() {
     this.allDisabled = true;
-    this.generateEndorsement(1);
+    this._sendVote(1);
     window.appGlobals.activity(
       "clicked",
       "endorse_up",
@@ -812,7 +840,7 @@ export class YpPostActions extends YpBaseElement {
 
   downVote() {
     this.allDisabled = true;
-    this.generateEndorsement(-1);
+    this._sendVote(-1);
     window.appGlobals.activity(
       "clicked",
       "endorse_down",
