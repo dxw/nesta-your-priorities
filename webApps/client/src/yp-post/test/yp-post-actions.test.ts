@@ -3,6 +3,7 @@ import { html, fixture, expect, aTimeout } from '@open-wc/testing';
 import { YpPostActions } from '../yp-post-actions.js';
 import '../yp-post-actions.js';
 import { YpTestHelpers } from '../../common/test/setup-app.js';
+import { YpAppUser } from '../../yp-app/YpAppUser.js';
 
 
 describe('YpPostActions', () => {
@@ -187,6 +188,51 @@ describe('YpPostActions', () => {
       }
     });
 
+    it('brings the vote buttons back after 30 seconds if the other tab closes before its vote is sent', async () => {
+      const otherTab: HTMLIFrameElement = await fixture(html`<iframe></iframe>`);
+      const otherTabStorage = otherTab.contentWindow!.localStorage;
+      const button = element.shadowRoot!.querySelector('#actionUp md-filled-icon-button') as HTMLElement & { disabled: boolean };
+      const originalSetTimeout = window.setTimeout;
+      // Shortens the 30 seconds to 100 milliseconds, so the test doesn't have to wait
+      window.setTimeout = ((callback: () => void, delay?: number) =>
+        originalSetTimeout(callback, delay === 30 * 1000 ? 100 : delay)) as typeof window.setTimeout;
+
+      try {
+        otherTabStorage.setItem('yp-sending-vote', 'true');
+        await aTimeout(50);
+        expect(button.disabled).to.equal(true);
+        await aTimeout(150);
+        expect(button.disabled).to.equal(false);
+        expect(localStorage.getItem('yp-sending-vote')).to.equal('false');
+      } finally {
+        window.setTimeout = originalSetTimeout;
+        localStorage.removeItem('yp-sending-vote');
+      }
+    });
+
+    it('greys out vote buttons in a tab opened while another tab sends a vote', async () => {
+      const originalAppUser = window.appUser;
+      const originalSetTimeout = window.setTimeout;
+      window.setTimeout = ((callback: () => void, delay?: number) =>
+        originalSetTimeout(callback, delay === 30 * 1000 ? 100 : delay)) as typeof window.setTimeout;
+
+      try {
+        localStorage.setItem('yp-sending-vote', 'true');
+        window.appUser = new YpAppUser(window.serverApi, true);
+        const newTab: YpPostActions = await fixture(html`
+          <yp-post-actions .post="${YpTestHelpers.getPost()}"></yp-post-actions>
+        `);
+        const button = newTab.shadowRoot!.querySelector('#actionUp md-filled-icon-button') as HTMLElement & { disabled: boolean };
+        expect(button.disabled).to.equal(true);
+        await aTimeout(150);
+        expect(button.disabled).to.equal(false);
+      } finally {
+        window.appUser = originalAppUser;
+        window.setTimeout = originalSetTimeout;
+        localStorage.removeItem('yp-sending-vote');
+      }
+    });
+
     describe('when another tab finishes a vote', () => {
       let otherTabStorage: Storage;
       let originalIsLoggedIn: typeof window.serverApi.isloggedin;
@@ -212,6 +258,7 @@ describe('YpPostActions', () => {
         window.appGlobals.currentAnonymousGroup = originalAnonymousGroup;
         window.appGlobals.currentAnonymousUser = originalAnonymousUser;
         localStorage.removeItem('yp-sending-vote');
+        window.clearTimeout(window.appUser.sendingVoteTimer);
         window.appUser.isSendingVote = false;
       });
 
@@ -239,6 +286,24 @@ describe('YpPostActions', () => {
         expect(window.appUser.user!.id).to.equal(99);
         expect(button('actionDown').disabled).to.equal(false);
         expect(button('actionUp').disabled).to.equal(true);
+      });
+
+      it('loads the latest votes before bringing the buttons back after 30 seconds', async () => {
+        const originalSetTimeout = window.setTimeout;
+        window.setTimeout = ((callback: () => void, delay?: number) =>
+          originalSetTimeout(callback, delay === 30 * 1000 ? 100 : delay)) as typeof window.setTimeout;
+        // The other tab's vote was saved before it closed
+        window.serverApi.isloggedin = async () =>
+          ({ ...YpTestHelpers.getUser(), Endorsements: [endorsement(2)] } as YpUserData);
+
+        try {
+          otherTabStorage.setItem('yp-sending-vote', 'true');
+          await aTimeout(200);
+          expect(button('actionDown').disabled).to.equal(false);
+          expect(button('actionUp').disabled).to.equal(true);
+        } finally {
+          window.setTimeout = originalSetTimeout;
+        }
       });
 
       it('keeps the buttons grey if the other tab starts another vote while this one loads', async () => {

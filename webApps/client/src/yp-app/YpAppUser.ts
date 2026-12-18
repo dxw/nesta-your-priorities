@@ -103,6 +103,7 @@ export class YpAppUser extends YpCodeBase {
   private loginCheckToken = 0;
   hasCompletedInitialLoginCheck = false;
   isSendingVote = false;
+  sendingVoteTimer: number | undefined;
 
   constructor(serverApi: YpServerApi, skipRegularInit = false) {
     super();
@@ -110,8 +111,9 @@ export class YpAppUser extends YpCodeBase {
     // Runs when another tab starts or finishes sending a vote, so people can't go over the vote limit by using several tabs.
     window.addEventListener("storage", async (event) => {
       if (event.key === "yp-sending-vote") {
+        window.clearTimeout(this.sendingVoteTimer);
         if (event.newValue === "true") {
-          this.isSendingVote = true;
+          this.waitForOtherTabsVote();
         } else {
           // Gives this tab the same sign-in and votes as the other tab
           await this.checkLogin(true);
@@ -122,6 +124,10 @@ export class YpAppUser extends YpCodeBase {
         this.fireGlobal("yp-sending-vote-changed");
       }
     });
+    // A tab opened while another tab is sending a vote gets no storage event for it
+    if (localStorage.getItem("yp-sending-vote") === "true") {
+      this.waitForOtherTabsVote();
+    }
     if (!skipRegularInit) {
       if (!window.location.pathname.startsWith("/survey/")) {
         this.checkLogin();
@@ -684,6 +690,16 @@ export class YpAppUser extends YpCodeBase {
       this.fireGlobal("yp-got-promoter-rights", false);
     }
   }
+  waitForOtherTabsVote() {
+    this.isSendingVote = true;
+    // If the other tab closes mid-vote, bring the buttons back after 30 seconds, with the latest votes.
+    const thirtySeconds = 30 * 1000;
+    this.sendingVoteTimer = window.setTimeout(async () => {
+      await this.checkLogin(true);
+      this.setSendingVote(false);
+    }, thirtySeconds);
+  }
+
   setSendingVote(isSendingVote: boolean) {
     this.isSendingVote = isSendingVote;
     this.fireGlobal("yp-sending-vote-changed");
