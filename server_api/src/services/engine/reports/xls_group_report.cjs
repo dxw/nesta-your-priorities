@@ -7,6 +7,7 @@ const { promisify } = require("util");
 const { writeStreamingWorkbook } = require("../../../utils/xlsStreamWorkbook.cjs");
 const { streamIntoUpload } = require("../../../utils/streamIntoUpload.cjs");
 const { orderPostsForExport } = require("../../../utils/xlsExportOrder.cjs");
+const { capCellText } = require("../../../utils/xlsCellText.cjs");
 
 const getPointsUp = require("./common_utils.cjs").getPointsUp;
 const getPointsDown = require("./common_utils.cjs").getPointsDown;
@@ -380,8 +381,8 @@ const addPostToSheet = (worksheet, post, group) => {
   });
 
   _.merge(row, {
-    pointsFor: pointsUpText,
-    pointsAgainst: pointsDownText,
+    pointsFor: capCellText(pointsUpText),
+    pointsAgainst: capCellText(pointsDownText),
   });
 
   const registrationQuestions = group.configuration.registrationQuestionsJson;

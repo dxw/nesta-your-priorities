@@ -5,7 +5,7 @@ const log = require("../../../utils/logger.cjs");
 const getPointMediaUrls = require("./common_utils.cjs").getPointMediaUrls;
 
 const getPointTextWithEverything = (group, post, point) => {
-  if (group && post && point && point.PointRevisions && point.PointRevisions.length === 0) {
+  if (group && post && point && point.PointRevisions && point.PointRevisions.length > 0) {
     let pointContent;
     let outText = "";
     if (post.translatedPoints && post.translatedPoints[point.id]) {
@@ -89,5 +89,6 @@ const addPostPointsToSheet = (worksheet, post, group) => {
 };
 
 module.exports = {
+  getPointTextWithEverything,
   addPostPointsToSheet
 };
