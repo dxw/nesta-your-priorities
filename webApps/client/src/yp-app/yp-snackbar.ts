@@ -57,6 +57,18 @@ export class YpSnackbar extends YpBaseElement {
           visibility: visible;
         }
 
+        .announcer {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          margin: 0;
+          padding: 0;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+          border-width: 0;
+        }
+
         .message {
           text-align: center;
           width: 100%;
@@ -104,12 +116,16 @@ export class YpSnackbar extends YpBaseElement {
 
   override render() {
     const ariaHidden = this.open ? "false" : "true";
+    // Standard approach for screen reader announcements: a visually hidden live region, as used by GOV.UK's
     return html`
-      <div
-        class="snackbar"
+      <span
+        class="announcer"
         role="status"
         aria-live="polite"
         aria-atomic="true"
+      >${this.open ? this.labelText : ""}</span>
+      <div
+        class="snackbar"
         aria-hidden="${ariaHidden}"
       >
         <span class="message">${this.labelText}</span>

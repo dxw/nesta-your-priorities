@@ -21,6 +21,21 @@ describe('YpSnackbar', () => {
     await aTimeout(100);
   });
 
+  it('gives screen readers the message while open, and clears it on close', async () => {
+    const announcer = element.shadowRoot!.querySelector('.announcer')!;
+    // 0 stops the pop-up closing by itself in the middle of the test
+    element.timeoutMs = 0;
+
+    element.labelText = 'You have used 1 of 1 votes';
+    element.open = true;
+    await element.updateComplete;
+    expect(announcer.textContent).to.equal('You have used 1 of 1 votes');
+
+    element.closeSnackbar();
+    await element.updateComplete;
+    expect(announcer.textContent).to.equal('');
+  });
+
   it.skip('renders the component', async () => {
     expect(element).to.exist;
     expect(element.shadowRoot).to.exist;
