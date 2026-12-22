@@ -443,8 +443,11 @@ export class YpPostActions extends YpBaseElement {
 
   get hasReachedVoteLimit() {
     const limit = Number(this.post.Group.configuration?.maxNumberOfGroupVotes);
+    // Handle offline votes: allow one at a time, until it's sent
+    const hasWaitingVote = window.appGlobals.offline._getItemsFromLocalStorage()
+      .some((item) => item.content.url.endsWith("/endorse"));
     return Number.isFinite(limit) && limit > 0 &&
-      window.appUser.getGroupVoteCount(this.post.Group.id) >= limit;
+      (hasWaitingVote || window.appUser.getGroupVoteCount(this.post.Group.id) >= limit);
   }
 
   get votingStateDisabled() {
@@ -611,9 +614,11 @@ export class YpPostActions extends YpBaseElement {
     ) {
       const thisPostsEndorsement =
         window.appUser.endorsementPostsIndex[this.post.id];
-      if (thisPostsEndorsement)
+      if (thisPostsEndorsement) {
+        // Handle offline votes: unlock the button once the vote is sent
+        if (thisPostsEndorsement.value !== this.endorseValue) this._enableVoting();
         this._setEndorsement(thisPostsEndorsement.value);
-      else this._setEndorsement(0);
+      } else this._setEndorsement(0);
 
       if (
         event &&

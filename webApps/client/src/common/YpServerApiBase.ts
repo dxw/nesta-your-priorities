@@ -42,14 +42,16 @@ export class YpServerApiBase extends YpCodeBase {
         "Content-Type": "application/json",
       };
     }
+    const canSendLater = options.method === "POST" || url.endsWith("/endorse"); // Handle offline votes: removing a vote is also sent later
+
     if (
       !navigator.onLine &&
-      options.method === "POST" &&
+      canSendLater &&
       window.fetch !== undefined
     ) {
       window.appGlobals.offline.sendWhenOnlineNext({
         body: options.body,
-        method: options.method,
+        method: options.method!,
         params: {},
         url: url,
       });

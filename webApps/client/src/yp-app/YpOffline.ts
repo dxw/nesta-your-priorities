@@ -44,10 +44,27 @@ export class YpOffline extends YpCodeBase {
           'Accept': 'application/json',
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(content.body)
-      }).then(() => {
+        body:
+          typeof content.body === "string"
+            ? content.body
+            : JSON.stringify(content.body)
+      }).then(async (response) => {
         this.showToast(this.t('storedDataSent'));
-        localStorage.removeItem(item.key);
+        // Keep it if the vote has changed since
+        if (localStorage.getItem(item.key) === JSON.stringify(content)) {
+          localStorage.removeItem(item.key);
+        }
+
+        // Handle offline votes: update the heart and vote totals, or the page still looks like the vote never happened
+        const reply = await response.json().catch(() => null);
+        if (reply?.endorsement) {
+          const post = window.appGlobals.cache.getPostFromCache(reply.endorsement.post_id);
+          if (post) {
+            post.counter_endorsements_up += Number(reply.endorsement.value > 0) - Number(reply.oldEndorsementValue > 0);
+            post.counter_endorsements_down += Number(reply.endorsement.value < 0) - Number(reply.oldEndorsementValue < 0);
+          }
+          window.appUser.updateEndorsementForPost(reply.endorsement.post_id, reply.endorsement);
+        }
       }).catch((error) => {
         console.error(error);
         this.showToast(this.t('errorSendingContentWhenOnline'));
@@ -80,7 +97,8 @@ export class YpOffline extends YpCodeBase {
 
   sendWhenOnlineNext(contentToSendLater: YpContentToSendLater) {
     setTimeout(() => {
-      const key = this.sendLaterStoragePrefix+new Date().getTime();
+      const { url } = contentToSendLater;
+      const key = this.sendLaterStoragePrefix+(url.endsWith("/endorse") ? url : new Date().getTime()); // Only save one vote per idea
       localStorage.setItem(key, JSON.stringify(contentToSendLater));
       this.showToast(this.t('offlineContentSentWhenOnline'));
     });

@@ -8,6 +8,9 @@ import { YpTestHelpers } from '../../common/test/setup-app.js';
 describe('YpPostActions', () => {
   let element: YpPostActions;
   let fetchMock: any;
+  // Fake the browser's online status
+  const setOnline = (online: boolean) =>
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: online });
 
   before(async () => {
     fetchMock = YpTestHelpers.getFetchMock();
@@ -146,6 +149,23 @@ describe('YpPostActions', () => {
       await element.generateEndorsement(1);
       expect(requests).to.deep.equal([{ value: 1, method: 'POST' }]);
     });
+
+    it('allows one offline vote at a time', async () => {
+      localStorage.setItem('yp-send-later-1', JSON.stringify({ url: '/api/posts/2/endorse' }));
+      await element.generateEndorsement(1);
+      localStorage.clear();
+      expect(requests).to.deep.equal([]);
+    });
+
+    it('shows an offline vote and unlocks its button once sent', async () => {
+      const url = '/api/posts/1/endorse';
+      fetchMock.post(url, { endorsement: endorsement(1) }, { ...YpTestHelpers.fetchMockConfig, overwriteRoutes: true });
+      element.allDisabled = true;
+      window.appGlobals.offline._sendItems([{ key: '', content: { url, method: 'POST', body: '{}', params: {} } }]);
+      await aTimeout(20);
+      expect(element.isEndorsed).to.equal(true);
+      expect(element.allDisabled).to.equal(false);
+    });
   });
 
   it('passes the a11y audit', async () => {
@@ -234,6 +254,56 @@ describe('YpPostActions', () => {
       appUser.loginForEndorse = originalLoginForEndorse;
       appUser.getBrowserFingerprintData = originalFingerprintData;
       serverApi.endorsePost = originalEndorsePost;
+    }
+  });
+
+  it('sends a vote made offline with its value once back online', async () => {
+    const vote = { post_id: 1, value: 1 };
+    const { offline } = window.appGlobals;
+    offline.showToast = () => {};
+    fetchMock.post('/api/posts/1/endorse', {}, YpTestHelpers.fetchMockConfig);
+
+    try {
+      setOnline(false);
+      await window.serverApi.endorsePost(1, 'POST', vote).catch(() => {});
+      await aTimeout(10);
+
+      setOnline(true);
+      offline._sendItems(offline._getItemsFromLocalStorage());
+      await aTimeout(10);
+
+      const [, request] = fetchMock.lastCall('/api/posts/1/endorse');
+      expect(JSON.parse(request.body)).to.deep.equal(vote);
+    } finally {
+      setOnline(true);
+      localStorage.clear();
+    }
+  });
+
+  it('saves a vote removed offline, to send later', async () => {
+    setOnline(false);
+    try {
+      await window.serverApi.endorsePost(1, 'DELETE', { value: 1 }).catch(() => {});
+      await aTimeout(10);
+      const [removedVote] = window.appGlobals.offline._getItemsFromLocalStorage();
+      expect(removedVote.content.method).to.equal('DELETE');
+    } finally {
+      setOnline(true);
+      localStorage.clear();
+    }
+  });
+
+  it('saves only one vote per idea while offline', async () => {
+    setOnline(false);
+    try {
+      await window.serverApi.endorsePost(1, 'POST', { value: 1 }).catch(() => {});
+      await aTimeout(10);
+      await window.serverApi.endorsePost(1, 'POST', { value: 1 }).catch(() => {});
+      await aTimeout(10);
+      expect(window.appGlobals.offline._getItemsFromLocalStorage().length).to.equal(1);
+    } finally {
+      setOnline(true);
+      localStorage.clear();
     }
   });
 });
