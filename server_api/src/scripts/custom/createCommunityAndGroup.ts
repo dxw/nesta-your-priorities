@@ -189,6 +189,8 @@ const groupConfiguration: YpGroupConfiguration = {
   onlyAdminsCanViewIdeas: true,
   postDescriptionLimit: 1000,
   structuredQuestions: JSON.stringify(structuredQuestions),
+  // New desired default max number of votes per user
+  maxNumberOfGroupVotes: 10,
 };
 
 (async () => {

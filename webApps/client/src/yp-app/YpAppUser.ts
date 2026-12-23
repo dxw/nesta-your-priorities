@@ -102,10 +102,33 @@ export class YpAppUser extends YpCodeBase {
   private loginCheckPromise: Promise<YpUserData | void> | undefined;
   private loginCheckToken = 0;
   hasCompletedInitialLoginCheck = false;
+  isSendingVote = false;
+  sendingVoteTimer: number | undefined;
 
   constructor(serverApi: YpServerApi, skipRegularInit = false) {
     super();
     this.serverApi = serverApi;
+    // Runs when another tab starts or finishes sending a vote, so people can't go over the vote limit by using several tabs.
+    window.addEventListener("storage", async (event) => {
+      if (event.key === "yp-sending-vote") {
+        window.clearTimeout(this.sendingVoteTimer);
+        if (event.newValue === "true") {
+          this.waitForOtherTabsVote();
+        } else {
+          // Gives this tab the same sign-in and votes as the other tab
+          await this.checkLogin(true);
+          // Another vote may have started while waiting, so check again.
+          this.isSendingVote =
+            localStorage.getItem("yp-sending-vote") === "true";
+        }
+        this.fireGlobal("yp-sending-vote-changed");
+      }
+    });
+    // If another tab started a vote less than 30 seconds ago, wait for it before allowing votes here
+    const msLeft = Number(localStorage.getItem("yp-sending-vote-started")) + 30 * 1000 - Date.now();
+    if (localStorage.getItem("yp-sending-vote") === "true" && msLeft > 0) {
+      this.waitForOtherTabsVote(msLeft);
+    }
     if (!skipRegularInit) {
       if (!window.location.pathname.startsWith("/survey/")) {
         this.checkLogin();
@@ -668,6 +691,22 @@ export class YpAppUser extends YpCodeBase {
       this.fireGlobal("yp-got-promoter-rights", false);
     }
   }
+  waitForOtherTabsVote(msLeft = 30 * 1000) {
+    this.isSendingVote = true;
+    // If the other tab closes mid-vote, bring the buttons back after 30 seconds, with the latest votes.
+    this.sendingVoteTimer = window.setTimeout(async () => {
+      await this.checkLogin(true);
+      this.setSendingVote(false);
+    }, msLeft);
+  }
+
+  setSendingVote(isSendingVote: boolean) {
+    this.isSendingVote = isSendingVote;
+    this.fireGlobal("yp-sending-vote-changed");
+    if (isSendingVote) localStorage.setItem("yp-sending-vote-started", String(Date.now()));
+    localStorage.setItem("yp-sending-vote", String(isSendingVote));
+  }
+
   updateEndorsementForPost(
     postId: number,
     newEndorsement: YpEndorsement,
@@ -920,13 +959,18 @@ export class YpAppUser extends YpCodeBase {
       user.profile_data &&
       user.profile_data.isAnonymousUser
     ) {
-      setTimeout(() => {
-        if (window.appGlobals.currentAnonymousGroup) {
-          this.setLoggedInUser(user);
-        } else {
-          window.appGlobals.setAnonymousUser(user);
-        }
-      }, 500);
+      // Signs in straight away when it can, so a quick vote doesn't make a second anonymous visitor
+      if (window.appGlobals.currentAnonymousGroup) {
+        this.setLoggedInUser(user);
+      } else {
+        setTimeout(() => {
+          if (window.appGlobals.currentAnonymousGroup) {
+            this.setLoggedInUser(user);
+          } else {
+            window.appGlobals.setAnonymousUser(user);
+          }
+        }, 500);
+      }
     } else if (user && user.name) {
       this.setLoggedInUser(user);
     }
