@@ -518,9 +518,7 @@ export class YpPostListItem extends YpBaseElement {
   }
 
   get _fullPostUrl() {
-    return encodeURIComponent(
-      "https://" + window.location.host + "/post/" + this.post.id
-    );
+    return "https://" + window.location.host + "/post/" + this.post.id;
   }
 
   get structuredAnswersFormatted(): string {
