@@ -123,7 +123,15 @@ export class YpPostListItem extends YpBaseElement {
           color: var(--md-sys-color-on-surface);
         }
 
-        yp-post-cover-media {
+        .placeholder {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background-color: var(--md-sys-color-surface-container-high);
+        }
+
+        yp-post-cover-media,
+        .placeholder {
           width: 360px;
           min-width: 360px;
           height: 203px;
@@ -142,6 +150,7 @@ export class YpPostListItem extends YpBaseElement {
           font-weight: inherit;
           line-height: inherit;
           display: block;
+          overflow-wrap: anywhere;
         }
 
         .description {
@@ -163,6 +172,7 @@ export class YpPostListItem extends YpBaseElement {
 
         .postActions {
           margin-left: 12px;
+          width: auto;
         }
 
         .shareIcon {
@@ -190,7 +200,6 @@ export class YpPostListItem extends YpBaseElement {
 
           :host {
             width: 100%;
-            max-width: 423px;
           }
 
           .actionsBar {
@@ -230,8 +239,10 @@ export class YpPostListItem extends YpBaseElement {
             height: 100%;
           }
 
-          yp-post-cover-media {
+          yp-post-cover-media,
+          .placeholder {
             width: 100%;
+            min-width: 0;
             height: 230px;
             margin-right: 0;
             margin-bottom: 16px;
@@ -241,6 +252,19 @@ export class YpPostListItem extends YpBaseElement {
             width: 210px;
             height: 118px;
             min-height: 118px;
+          }
+        }
+
+        @media (min-width: 601px) and (max-width: 960px) {
+          yp-post-cover-media,
+          .placeholder {
+            width: 240px;
+            height: 135px;
+            margin-right: 32px;
+          }
+
+          .postNameContainer {
+            flex: 1;
           }
         }
 
@@ -299,7 +323,7 @@ export class YpPostListItem extends YpBaseElement {
               textOnly
               .content="${this.post.description}"
               .contentId="${this.post.id}"
-              truncate="220"
+              truncate="600"
             >
             </yp-magic-text>
           `
@@ -347,14 +371,21 @@ export class YpPostListItem extends YpBaseElement {
                   id="mainArea"
                 >
                   <div class="layout horizontal ${!this.wide ? "wrap" : ""}">
-                    <yp-post-cover-media
-                      ?mini="${this.mini}"
-                      top-radius
-                      ?audioCover="${this.isAudioCover}"
-                      .altTag="${this.post.name}"
-                      .post="${this.post}"
-                      ?hidden="${this.post.Group.configuration?.hidePostCover}"
-                    ></yp-post-cover-media>
+                    ${this.hasPicture
+                      ? html`<yp-post-cover-media
+                          ?mini="${this.mini}"
+                          top-radius
+                          ?audioCover="${this.isAudioCover}"
+                          .altTag="${this.post.name}"
+                          .post="${this.post}"
+                          ?hidden="${this.post.Group.configuration?.hidePostCover}"
+                        ></yp-post-cover-media>`
+                      : html`<div
+                          class="placeholder"
+                          ?hidden="${this.post.Group.configuration?.hidePostCover}"
+                        >
+                          <md-icon>image</md-icon>
+                        </div>`}
                     <h2 class="postNameContainer" aria-label="${this.post.name}">
                       <div
                         class="post-name  layout horizontal"
@@ -370,6 +401,7 @@ export class YpPostListItem extends YpBaseElement {
                           textOnly
                           .content="${this.post.name}"
                           .contentId="${this.post.id}"
+                          truncate="60"
                         >
                         </yp-magic-text>
                       </div>
@@ -552,10 +584,20 @@ export class YpPostListItem extends YpBaseElement {
         dialog.open(
           this._fullPostUrl,
           this.post.name,
-          (this.$$("yp-post-cover-media") as YpPostCoverMedia).anyImagePath || "",
+          (this.$$("yp-post-cover-media") as YpPostCoverMedia | null)?.anyImagePath || "",
           this._sharedContent
         );
       }
+    );
+  }
+
+  get hasPicture(): boolean {
+    const mediaType = this.post.cover_media_type;
+    return (
+      (!!mediaType && mediaType !== "none") ||
+      !!this.post.Category?.CategoryIconImages?.length ||
+      (!this.post.Category &&
+        !!this.post.Group.configuration?.uploadedDefaultPostImageId)
     );
   }
 
