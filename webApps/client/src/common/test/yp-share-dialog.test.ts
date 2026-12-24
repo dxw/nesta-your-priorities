@@ -30,6 +30,23 @@ describe('YpShareDialog', () => {
     await expect(element).shadowDom.to.be.accessible();
   });
 
+  it('copies the title and link of the idea being shared', async () => {
+    const copied: string[] = [];
+    const originalWriteText = navigator.clipboard.writeText;
+    navigator.clipboard.writeText = async text => {
+      copied.push(text);
+    };
+
+    element.label = 'My idea';
+    element.url = 'https://example.com/post/1';
+    const shareMenu = element.shadowRoot!.querySelector('share-menu')!;
+    shareMenu.shadowRoot!.querySelector<HTMLElement>('#clipboard')!.click();
+    await aTimeout(0);
+    navigator.clipboard.writeText = originalWriteText;
+
+    expect(copied).to.deep.equal(['My idea\nhttps://example.com/post/1']);
+  });
+
   // TODO: Add targeted behavior tests for:
   // - open()
 

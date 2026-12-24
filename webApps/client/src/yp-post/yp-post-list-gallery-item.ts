@@ -300,9 +300,7 @@ export class YpPostListGalleryItem extends YpBaseElement {
   }
 
   get _fullPostUrl() {
-    return encodeURIComponent(
-      'https://' + window.location.host + '/post/' + this.post.id
-    );
+    return 'https://' + window.location.host + '/post/' + this.post.id;
   }
 
   _shareTap(event: CustomEvent) {

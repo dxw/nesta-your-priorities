@@ -15,19 +15,31 @@ describe('YpPostListItem', () => {
 
   beforeEach(async () => {
     element = await fixture(html`
-      <yp-post-list-item></yp-post-list-item>
+      <yp-post-list-item
+        .post="${YpTestHelpers.getPost()}"
+      ></yp-post-list-item>
     `);
 
     await aTimeout(100);
   });
 
-  it.skip('renders the component', async () => {
+  it('renders the component', async () => {
     expect(element).to.exist;
     expect(element.shadowRoot).to.exist;
   });
 
-  it.skip('passes the a11y audit', async () => {
+  it('passes the a11y audit', async () => {
     await expect(element).shadowDom.to.be.accessible();
+  });
+
+  it("shows the group's default picture when the idea has none", async () => {
+    const post = YpTestHelpers.getPost();
+    post.Group.configuration.uploadedDefaultPostImageId = 7;
+    element.post = post;
+    await element.updateComplete;
+
+    expect(element.shadowRoot!.querySelector('yp-post-cover-media')).to.exist;
+    expect(element.shadowRoot!.querySelector('.placeholder')).to.not.exist;
   });
 
   // TODO: Add targeted behavior tests for:
@@ -36,10 +48,4 @@ describe('YpPostListItem', () => {
   // - renderShare()
   // - renderDebate()
   // - renderActions()
-
-  // TODO (https://trello.com/c/ZTJRjN1u):
-  // The generated 'renders the component' and 'passes the a11y audit'
-  // tests (from 5fcdcbf) are skipped because most generated tests fail: they
-  // render the component without the data it needs. Either give the
-  // component realistic fixture data and re-enable them, or delete them.
 });

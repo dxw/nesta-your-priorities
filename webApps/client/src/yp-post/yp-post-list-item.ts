@@ -79,7 +79,7 @@ export class YpPostListItem extends YpBaseElement {
           font-size: 22px;
           font-weight: 700;
           text-align: left;
-          margin-bottom: 8px;
+          margin: 0 0 8px;
           line-height: 33px;
           font-family: var(--md-ref-typeface-brand);
         }
@@ -123,7 +123,15 @@ export class YpPostListItem extends YpBaseElement {
           color: var(--md-sys-color-on-surface);
         }
 
-        yp-post-cover-media {
+        .placeholder {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background-color: var(--md-sys-color-surface-container-high);
+        }
+
+        yp-post-cover-media,
+        .placeholder {
           width: 360px;
           min-width: 360px;
           height: 203px;
@@ -142,6 +150,7 @@ export class YpPostListItem extends YpBaseElement {
           font-weight: inherit;
           line-height: inherit;
           display: block;
+          overflow-wrap: anywhere;
         }
 
         .description {
@@ -163,6 +172,7 @@ export class YpPostListItem extends YpBaseElement {
 
         .postActions {
           margin-left: 12px;
+          width: auto;
         }
 
         .shareIcon {
@@ -190,7 +200,6 @@ export class YpPostListItem extends YpBaseElement {
 
           :host {
             width: 100%;
-            max-width: 423px;
           }
 
           .actionsBar {
@@ -230,8 +239,10 @@ export class YpPostListItem extends YpBaseElement {
             height: 100%;
           }
 
-          yp-post-cover-media {
+          yp-post-cover-media,
+          .placeholder {
             width: 100%;
+            min-width: 0;
             height: 230px;
             margin-right: 0;
             margin-bottom: 16px;
@@ -244,12 +255,51 @@ export class YpPostListItem extends YpBaseElement {
           }
         }
 
+        @media (min-width: 601px) and (max-width: 960px) {
+          yp-post-cover-media,
+          .placeholder {
+            width: 240px;
+            height: 135px;
+            margin-right: 32px;
+          }
+
+          .postNameContainer {
+            flex: 1;
+          }
+        }
+
         [hidden] {
           display: none !important;
         }
 
         a {
           text-decoration: none;
+        }
+
+        #mainArea {
+          position: relative;
+        }
+
+        /* Stretches the title's link over the card, so its name stays short for screen readers */
+        a::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+        }
+
+        /* Keeps the audio player above the stretched link */
+        yp-post-cover-media[audioCover] {
+          position: relative;
+          z-index: 1;
+        }
+
+        a:focus-visible {
+          outline: none;
+        }
+
+        #mainArea:has(a:focus-visible) {
+          outline: 3px solid var(--md-sys-color-primary);
+          outline-offset: 8px;
         }
 
         .share[mini] {
@@ -299,7 +349,7 @@ export class YpPostListItem extends YpBaseElement {
               textOnly
               .content="${this.post.description}"
               .contentId="${this.post.id}"
-              truncate="220"
+              truncate="600"
             >
             </yp-magic-text>
           `
@@ -340,47 +390,53 @@ export class YpPostListItem extends YpBaseElement {
               class="outerContainer"
             >
               <div class="layout vertical innerContainer">
-                <a
-                  href="${ifDefined(this._getPostLink(this.post))}"
-                  @click="${this.goToPostIfNotHeader}"
-                  aria-label="${this.post.name}"
-                  id="mainArea"
-                >
+                <div @click="${this.goToPostIfNotHeader}" id="mainArea">
                   <div class="layout horizontal ${!this.wide ? "wrap" : ""}">
-                    <yp-post-cover-media
-                      ?mini="${this.mini}"
-                      top-radius
-                      ?audioCover="${this.isAudioCover}"
-                      .altTag="${this.post.name}"
-                      .post="${this.post}"
-                      ?hidden="${this.post.Group.configuration?.hidePostCover}"
-                    ></yp-post-cover-media>
-                    <h2 class="postNameContainer" aria-label="${this.post.name}">
-                      <div
+                    ${this.hasPicture
+                      ? html`<yp-post-cover-media
+                          aria-hidden="${this.isAudioCover ? "false" : "true"}"
+                          ?mini="${this.mini}"
+                          top-radius
+                          ?audioCover="${this.isAudioCover}"
+                          .altTag="${this.post.name}"
+                          .post="${this.post}"
+                          ?hidden="${this.post.Group.configuration?.hidePostCover}"
+                        ></yp-post-cover-media>`
+                      : html`<div
+                          class="placeholder"
+                          ?hidden="${this.post.Group.configuration?.hidePostCover}"
+                        >
+                          <md-icon>image</md-icon>
+                        </div>`}
+                    <div class="postNameContainer">
+                      <h2
                         class="post-name  layout horizontal"
                         ?mini="${this.mini}"
                         id="postName"
                         ?largeFont="${this.largeFont}"
                       >
-                        <yp-magic-text
-                          id="postNameMagicText"
-                          textType="postName"
-                          ?largeFont="${this.largeFont}"
-                          .contentLanguage="${this.post.language}"
-                          textOnly
-                          .content="${this.post.name}"
-                          .contentId="${this.post.id}"
-                        >
-                        </yp-magic-text>
-                      </div>
+                        <a href="${ifDefined(this._getPostLink(this.post))}">
+                          <yp-magic-text
+                            id="postNameMagicText"
+                            textType="postName"
+                            ?largeFont="${this.largeFont}"
+                            .contentLanguage="${this.post.language}"
+                            textOnly
+                            .content="${this.post.name}"
+                            .contentId="${this.post.id}"
+                            truncate="60"
+                          >
+                          </yp-magic-text>
+                        </a>
+                      </h2>
                       ${
                         this.post.Group.configuration?.usePostTagsForPostCards
                           ? this.renderTags()
                           : this.renderDescription()
                       }
-                    </h2>
+                    </div>
                   </div>
-                </a>
+                </div>
               </div>
               <div
                 class="layout horizontal end"
@@ -462,9 +518,7 @@ export class YpPostListItem extends YpBaseElement {
   }
 
   get _fullPostUrl() {
-    return encodeURIComponent(
-      "https://" + window.location.host + "/post/" + this.post.id
-    );
+    return "https://" + window.location.host + "/post/" + this.post.id;
   }
 
   get structuredAnswersFormatted(): string {
@@ -552,10 +606,20 @@ export class YpPostListItem extends YpBaseElement {
         dialog.open(
           this._fullPostUrl,
           this.post.name,
-          (this.$$("yp-post-cover-media") as YpPostCoverMedia).anyImagePath || "",
+          (this.$$("yp-post-cover-media") as YpPostCoverMedia | null)?.anyImagePath || "",
           this._sharedContent
         );
       }
+    );
+  }
+
+  get hasPicture(): boolean {
+    const mediaType = this.post.cover_media_type;
+    return (
+      (!!mediaType && mediaType !== "none") ||
+      !!this.post.Category?.CategoryIconImages?.length ||
+      (!this.post.Category &&
+        !!this.post.Group.configuration?.uploadedDefaultPostImageId)
     );
   }
 
