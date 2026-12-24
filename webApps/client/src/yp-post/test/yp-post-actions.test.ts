@@ -4,6 +4,7 @@ import { YpPostActions } from '../yp-post-actions.js';
 import '../yp-post-actions.js';
 import { YpTestHelpers } from '../../common/test/setup-app.js';
 import { YpAppUser } from '../../yp-app/YpAppUser.js';
+import { MdFilledIconButton } from '@material/web/iconbutton/filled-icon-button.js';
 
 
 describe('YpPostActions', () => {
@@ -169,6 +170,21 @@ describe('YpPostActions', () => {
       expect(button(element, 'actionUp').disabled).to.equal(false);
       expect(button(otherElement, 'actionUp').disabled).to.equal(true);
       expect(button(otherElement, 'actionDown').disabled).to.equal(false);
+    });
+
+    it('tells people when their vote fails and lets them try again', async () => {
+      const toast = { labelText: '' };
+      window.appDialogs.getDialogAsync = async (_name, callback) => callback(toast);
+      window.serverApi.endorsePost = originalEndorsePost;
+      fetchMock.post('/api/users/createActivityFromApp', {}, { overwriteRoutes: true });
+      fetchMock.post('/api/posts/1/endorse', 500, { overwriteRoutes: true });
+      const heart = element.shadowRoot!.querySelector('#actionUp md-filled-icon-button') as MdFilledIconButton;
+
+      heart.shadowRoot!.querySelector('button')!.click();
+      await aTimeout(100);
+      expect(toast.labelText).to.equal('An error occurred');
+      expect(heart.selected).to.equal(false);
+      expect(heart.disabled).to.equal(false);
     });
 
     it('greys out vote buttons while another tab sends a vote', async () => {

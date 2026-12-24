@@ -11,6 +11,7 @@ import "@material/web/labs/badge/badge.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { YpNavHelpers } from "../common/YpNavHelpers.js";
 import { MdOutlinedIconButton } from "@material/web/iconbutton/outlined-icon-button.js";
+import { MdFilledIconButton } from "@material/web/iconbutton/filled-icon-button.js";
 
 @customElement("yp-post-actions")
 export class YpPostActions extends YpBaseElement {
@@ -760,8 +761,17 @@ export class YpPostActions extends YpBaseElement {
     window.appUser.setSendingVote(true);
     try {
       await this.generateEndorsement(value);
+    } catch (error) {
+      console.error(error);
+      if (navigator.onLine) window.appGlobals.showToast(this.t("An error occurred"));
     } finally {
       window.appUser.setSendingVote(false);
+      // Without this, a vote that couldn't be saved looks counted and can't be tried again. Votes made offline are sent later
+      if (navigator.onLine) {
+        this._enableVoting();
+        (this.$$("#actionUp md-filled-icon-button") as MdFilledIconButton).selected = this.isEndorsed;
+        (this.$$("#actionDown md-filled-icon-button") as MdFilledIconButton).selected = this.isOpposed;
+      }
     }
   }
 
