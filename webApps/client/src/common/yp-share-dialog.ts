@@ -3,6 +3,7 @@ import { property, customElement } from 'lit/decorators.js';
 
 import { YpBaseElement } from './yp-base-element.js';
 import 'share-menu/share-menu.js';
+import type { ShareMenu } from 'share-menu/share-menu.js';
 import 'share-menu/targets/facebook.js';
 import 'share-menu/targets/email.js';
 import 'share-menu/targets/whatsapp.js';
@@ -52,6 +53,11 @@ export class YpShareDialog extends YpBaseElement {
 
     await this.updateComplete;
 
-    (this.$$('#shareButton') as any /*ShareMenu*/).share();
+    const shareMenu = this.$$('#shareButton') as ShareMenu;
+    // share-menu shows a broken picture icon when there's no image
+    shareMenu.shadowRoot
+      ?.querySelector('#clipboard-image-preview')
+      ?.toggleAttribute('hidden', !image);
+    shareMenu.share();
   }
 }
