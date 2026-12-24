@@ -503,10 +503,7 @@ export class YpPostHeader extends YpPostBaseWithAnswers(
 
   override render() {
     return html`
-      <h1
-        class="layout vertical postHeaderHeading"
-        aria-label="${this.post.name}"
-      >
+      <div class="layout vertical">
         ${!this.hideTopActionBar
           ? html`
               <div class="layout horizontal actionBar">
@@ -533,11 +530,12 @@ export class YpPostHeader extends YpPostBaseWithAnswers(
                   ${this.renderCoverMedia()} ${this.renderActions()}
                 </div>
                 <div class="layout vertical innerMediaContainer">
-                  ${this.renderName()} ${this.renderPostInformation()}
+                  <h1 class="postHeaderHeading">${this.renderName()}</h1>
+                  ${this.renderPostInformation()}
                 </div>
               </div>
             `}
-      </h1>
+      </div>
     `;
   }
 

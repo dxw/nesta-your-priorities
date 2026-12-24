@@ -79,7 +79,7 @@ export class YpPostListItem extends YpBaseElement {
           font-size: 22px;
           font-weight: 700;
           text-align: left;
-          margin-bottom: 8px;
+          margin: 0 0 8px;
           line-height: 33px;
           font-family: var(--md-ref-typeface-brand);
         }
@@ -276,6 +276,32 @@ export class YpPostListItem extends YpBaseElement {
           text-decoration: none;
         }
 
+        #mainArea {
+          position: relative;
+        }
+
+        /* Stretches the title's link over the card, so its name stays short for screen readers */
+        a::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+        }
+
+        /* Keeps the audio player above the stretched link */
+        yp-post-cover-media[audioCover] {
+          position: relative;
+          z-index: 1;
+        }
+
+        a:focus-visible {
+          outline: none;
+        }
+
+        #mainArea:has(a:focus-visible) {
+          outline: 3px solid var(--md-sys-color-primary);
+          outline-offset: 8px;
+        }
+
         .share[mini] {
           display: none;
         }
@@ -364,15 +390,11 @@ export class YpPostListItem extends YpBaseElement {
               class="outerContainer"
             >
               <div class="layout vertical innerContainer">
-                <a
-                  href="${ifDefined(this._getPostLink(this.post))}"
-                  @click="${this.goToPostIfNotHeader}"
-                  aria-label="${this.post.name}"
-                  id="mainArea"
-                >
+                <div @click="${this.goToPostIfNotHeader}" id="mainArea">
                   <div class="layout horizontal ${!this.wide ? "wrap" : ""}">
                     ${this.hasPicture
                       ? html`<yp-post-cover-media
+                          aria-hidden="${this.isAudioCover ? "false" : "true"}"
                           ?mini="${this.mini}"
                           top-radius
                           ?audioCover="${this.isAudioCover}"
@@ -386,33 +408,35 @@ export class YpPostListItem extends YpBaseElement {
                         >
                           <md-icon>image</md-icon>
                         </div>`}
-                    <h2 class="postNameContainer" aria-label="${this.post.name}">
-                      <div
+                    <div class="postNameContainer">
+                      <h2
                         class="post-name  layout horizontal"
                         ?mini="${this.mini}"
                         id="postName"
                         ?largeFont="${this.largeFont}"
                       >
-                        <yp-magic-text
-                          id="postNameMagicText"
-                          textType="postName"
-                          ?largeFont="${this.largeFont}"
-                          .contentLanguage="${this.post.language}"
-                          textOnly
-                          .content="${this.post.name}"
-                          .contentId="${this.post.id}"
-                          truncate="60"
-                        >
-                        </yp-magic-text>
-                      </div>
+                        <a href="${ifDefined(this._getPostLink(this.post))}">
+                          <yp-magic-text
+                            id="postNameMagicText"
+                            textType="postName"
+                            ?largeFont="${this.largeFont}"
+                            .contentLanguage="${this.post.language}"
+                            textOnly
+                            .content="${this.post.name}"
+                            .contentId="${this.post.id}"
+                            truncate="60"
+                          >
+                          </yp-magic-text>
+                        </a>
+                      </h2>
                       ${
                         this.post.Group.configuration?.usePostTagsForPostCards
                           ? this.renderTags()
                           : this.renderDescription()
                       }
-                    </h2>
+                    </div>
                   </div>
-                </a>
+                </div>
               </div>
               <div
                 class="layout horizontal end"
