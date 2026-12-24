@@ -261,7 +261,9 @@ export class YpServerApi extends YpServerApiBase {
         method: method,
         body: JSON.stringify(body),
       },
-      false
+      false,
+      undefined,
+      true // Otherwise, the voter isn't told about server errors
     );
   }
 
