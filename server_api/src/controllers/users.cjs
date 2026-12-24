@@ -333,6 +333,10 @@ router.post('/register_anonymously', async function (req, res) {
       });
     });
 
+    // Without an end date, the browser deletes this cookie when it closes, and the server forgets the voter after 24 hours without a visit. They'd come back as a new voter and could vote past the group's limit.
+    const NINETY_DAYS_IN_MS = 90 * 24 * 60 * 60 * 1000;
+    req.session.cookie.maxAge = NINETY_DAYS_IN_MS;
+
     //TODO: Without this hack the user session is recreated each time due to some new Redis timing issue
     await new Promise(resolve => setTimeout(resolve, 100));
 
