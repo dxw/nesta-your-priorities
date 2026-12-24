@@ -43,6 +43,20 @@ export class YpShareDialog extends YpBaseElement {
     `;
   }
 
+  // When someone presses share on an idea, their browser's share menu opens. If it can't, they get the share-menu package's panel instead. Pressing Copy in that panel didn't copy the idea's title and link, because the package decides what to copy before we pass them in. So we copy them here.
+  override firstUpdated() {
+    const shareMenu = this.$$('#shareButton') as ShareMenu;
+    shareMenu.shadowRoot?.querySelector('#clipboard')?.addEventListener(
+      'click',
+      async (event: Event) => {
+        event.stopImmediatePropagation();
+        await navigator.clipboard.writeText(`${this.label}\n${this.url}`);
+        shareMenu.opened = false;
+      },
+      { capture: true }
+    );
+  }
+
   async open(url: string, label: string, image: string, haveSharedContentCallback: Function) {
     this.url = url;
     this.label = label;
